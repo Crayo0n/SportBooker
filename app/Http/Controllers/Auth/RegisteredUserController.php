@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\Roles;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -35,10 +36,20 @@ class RegisteredUserController extends Controller
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 
+        $parts = preg_split('/\s+/', trim($request->name), 2);
+        $rol = Roles::firstOrCreate(
+            ['nombre' => 'ClienteOcasional'],
+            ['descripcion' => 'Cliente verificado para reservas puntuales.']
+        );
+
         $user = User::create([
-            'name' => $request->name,
+            'role_id' => $rol->id,
+            'nombre' => $parts[0],
+            'apellido' => $parts[1] ?? '',
             'email' => $request->email,
             'password' => Hash::make($request->password),
+            'phone_number' => $request->input('phone_number', '0000000000'),
+            'status' => 'Aprobado',
         ]);
 
         event(new Registered($user));
