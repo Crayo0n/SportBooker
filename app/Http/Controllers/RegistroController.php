@@ -32,47 +32,47 @@ class RegistroController extends Controller
             'archivo_dom' => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
         ]);
 
-        // 2. CREAR EL USUARIO (Pendiente de Verificación)
-        // Buscamos el ID del rol 'ClienteOcasional'
-        $rol = Roles::where('nombre', 'ClienteOcasional')->first();
+        DB::transaction(function () use ($request) {
+            // 2. CREAR EL USUARIO (Pendiente de Verificación)
+            // Buscamos el ID del rol 'ClienteOcasional'
+            $rol = Roles::where('nombre', 'ClienteOcasional')->first();
 
-        $user = User::create([
-            'role_id'  => $rol->id ?? 3, 
-            'nombre'   => $request->nombre,
-            'apellido' => $request->apellido,
-            'email'    => $request->email,
-            'password' => Hash::make($request->password),
-            'phone_number' => $request->telefono,
-            'status'   => 'PendienteVerificacion' 
-        ]);
-
-        // 3. MANEJO DE ARCHIVOS 
-        
-        // A. Guardar INE
-        if ($request->hasFile('archivo_ine')) {
-            // Laravel genera un nombre único automáticamente.
-            $pathIne = $request->file('archivo_ine')->store('documentos', 'local');
-
-            // Guardamos la referencia en la BD
-            Documentos_Usuario::create([
-                'user_id'        => $user->id,
-                'tipo' => 'INE',
-                'file_path'   => $pathIne,
-                'status_verificacion' => 'Pendiente'
+            $user = User::create([
+                'role_id'  => $rol->id ?? 3,
+                'nombre'   => $request->nombre,
+                'apellido' => $request->apellido,
+                'email'    => $request->email,
+                'password' => Hash::make($request->password),
+                'phone_number' => $request->telefono,
+                'status'   => 'PendienteVerificacion',
             ]);
-        }
 
-        // B. Guardar Comprobante
-        if ($request->hasFile('archivo_dom')) {
-            $pathDom = $request->file('archivo_dom')->store('documentos', 'local');
+            // 3. MANEJO DE ARCHIVOS
 
-            Documentos_Usuario::create([
-                'user_id'        => $user->id,
-                'tipo' => 'ComprobanteDomicilio',
-                'file_path'   => $pathDom,
-                'status_verificacion' => 'Pendiente'
-            ]);
-        }
+            // A. Guardar INE
+            if ($request->hasFile('archivo_ine')) {
+                // Laravel genera un nombre único automáticamente.
+                $pathIne = $request->file('archivo_ine')->store('documentos', 'local');
+
+                // Guardamos la referencia en la BD
+                Documentos_Usuario::create([
+                    'user_id'   => $user->id,
+                    'tipo'      => 'INE',
+                    'file_path' => $pathIne,
+                ]);
+            }
+
+            // B. Guardar Comprobante
+            if ($request->hasFile('archivo_dom')) {
+                $pathDom = $request->file('archivo_dom')->store('documentos', 'local');
+
+                Documentos_Usuario::create([
+                    'user_id'   => $user->id,
+                    'tipo'      => 'ComprobanteDomicilio',
+                    'file_path' => $pathDom,
+                ]);
+            }
+        });
 
         // 4. REDIRECCIONAR CON MENSAJE
         return redirect()->route('login')
@@ -100,14 +100,14 @@ class RegistroController extends Controller
             'email'       => 'required|email|unique:users,email',
             'password'    => 'required|min:8|confirmed',
             'telefono'    => 'required',
-            'curp'        => 'required|string|size:18|unique:users,curp', 
-            
+            'curp'        => 'required|string|size:18|unique:users,curp',
+
             // Documentos específicos del Recurrente
-            'archivo_ine'        => 'required|file|max:5120',
-            'archivo_dom'        => 'required|file|max:5120',
-            'archivo_oficio'     => 'required|file|max:5120',
-            'archivo_roster'     => 'required|file|max:5120',
-            'archivo_medico'     => 'required|file|max:10240', 
+            'archivo_ine'        => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'archivo_dom'        => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'archivo_oficio'     => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'archivo_roster'     => 'required|file|mimes:jpg,jpeg,png,pdf|max:5120',
+            'archivo_medico'     => 'required|file|mimes:jpg,jpeg,png,pdf|max:10240',
         ]);
 
         DB::transaction(function () use ($request) {

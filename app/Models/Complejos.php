@@ -8,7 +8,6 @@ use Illuminate\Database\Eloquent\Model;
 // Importamos las clases para las relaciones
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use App\Models\Cancha;
 
 class Complejos extends Model
 {

@@ -4,10 +4,11 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Models\Reservacion; 
-use App\Models\Canchas;      
-use App\Models\User;        
-use Carbon\Carbon;          
+use App\Models\Admin_bloqueos;
+use App\Models\Canchas;
+use App\Models\Reservacion;
+use App\Models\User;
+use Carbon\Carbon;
 
 class ReservacionController extends Controller
 {
@@ -15,9 +16,9 @@ class ReservacionController extends Controller
     {
         // 1. VALIDAR DATOS DEL FORMULARIO
         $request->validate([
-            'cancha_id'   => 'required|exists:canchas_tabla,id', 
+            'cancha_id'   => 'required|exists:canchas_tabla,id',
             'fecha'       => 'required|date|after_or_equal:today',
-            'hora_inicio' => 'required', 
+            'hora_inicio' => 'required',
         ]);
 
         $usuario = Auth::user();
@@ -25,29 +26,31 @@ class ReservacionController extends Controller
 
         // 2. CONSTRUIR FECHAS CARBON
         $fecha_inicio = Carbon::parse($request->fecha . ' ' . $request->hora_inicio);
-        
         $fecha_fin = $fecha_inicio->copy()->addHour();
 
-        // 3. VALIDACIÓN DE DISPONIBILIDAD 
+        // 3. VALIDACIÓN DE DISPONIBILIDAD (traslape estricto para permitir horarios contiguos)
         $existeConflicto = Reservacion::where('cancha_id', $cancha_id)
-            ->where(function ($query) use ($fecha_inicio, $fecha_fin) {
-                $query->whereBetween('hora_inicio', [$fecha_inicio, $fecha_fin])
-                      ->orWhereBetween('hora_fin', [$fecha_inicio, $fecha_fin])
-                      ->orWhere(function ($q) use ($fecha_inicio, $fecha_fin) {
-                          $q->where('hora_inicio', '<', $fecha_inicio)
-                            ->where('hora_fin', '>', $fecha_fin);
-                      });
-            })
-            ->where('reservacion_estatus', '!=', 'Cancelada') 
+            ->where('hora_inicio', '<', $fecha_fin)
+            ->where('hora_fin', '>', $fecha_inicio)
+            ->where('reservacion_estatus', '!=', 'Cancelada')
             ->exists();
 
         if ($existeConflicto) {
             return back()->withErrors(['error' => '¡Lo sentimos! Ese horario ya está ocupado.']);
         }
 
+        $existeBloqueo = Admin_bloqueos::where('cancha_id', $cancha_id)
+            ->where('hora_inicio', '<', $fecha_fin)
+            ->where('hora_fin', '>', $fecha_inicio)
+            ->exists();
+
+        if ($existeBloqueo) {
+            return back()->withErrors(['error' => '¡Lo sentimos! Ese horario está bloqueado por mantenimiento.']);
+        }
+
         // 4. PRECIO
-        $cancha = \App\Models\Canchas::find($cancha_id);
-        $precioTotal = $cancha->precio_por_hora; 
+        $cancha = Canchas::findOrFail($cancha_id);
+        $precioTotal = $cancha->precio_por_hora;
 
         // 5. CREAR
         Reservacion::create([
@@ -56,9 +59,9 @@ class ReservacionController extends Controller
             'hora_inicio'         => $fecha_inicio,
             'hora_fin'            => $fecha_fin,
             'precio_total'        => $precioTotal,
-            'metodo_pago'         => 'EnSitio', 
+            'metodo_pago'         => 'EnSitio',
             'pago_estatus'        => 'PendienteEnSitio',
-            'reservacion_estatus' => 'Confirmada'
+            'reservacion_estatus' => 'Confirmada',
         ]);
 
         // 6. REDIRECCIONAR AL DASHBOARD
@@ -71,33 +74,37 @@ class ReservacionController extends Controller
     public function cancel($id)
     {
         // 1. Buscar la reserva
-        $reserva = \App\Models\Reservacion::find($id);
+        $reserva = Reservacion::with('cancha')->find($id);
 
-        if (!$reserva) {
+        if (! $reserva) {
             return back()->with('error', 'Reserva no encontrada.');
         }
 
-        $usuarioLogueado = \Illuminate\Support\Facades\Auth::user();
+        $usuarioLogueado = Auth::user()->loadMissing('role', 'complex');
+        $rolNombre = $usuarioLogueado->role?->nombre;
 
         $esDuenio = $reserva->user_id === $usuarioLogueado->id;
+        $esAdminDelComplejo = $rolNombre === 'AdminCancha'
+            && $usuarioLogueado->complex
+            && $reserva->cancha
+            && $reserva->cancha->id_complejo === $usuarioLogueado->complex->id;
+        $esSuperAdmin = $rolNombre === 'SuperAdmin';
+        $esAdmin = $esAdminDelComplejo || $esSuperAdmin;
 
-        $esAdmin = $usuarioLogueado->role->nombre === 'AdminCancha';
-
-       if (!$esDuenio && !$esAdmin) {
+        if (! $esDuenio && ! $esAdmin) {
             return back()->with('error', 'No tienes permiso para cancelar esta reserva.');
         }
 
-        // 4. REGLA DE NEGOCIO (Tiempo límite)
-        // Esta regla solo aplica si eres el CLIENTE. El Admin debería poder cancelar cuando sea.
-        if (!$esAdmin) {
-            $limiteCancelacion = \Carbon\Carbon::parse($reserva->hora_inicio)->subDay();
+        // 2. REGLA DE NEGOCIO (Tiempo límite de 24 h para clientes)
+        if (! $esAdmin) {
+            $limiteCancelacion = Carbon::parse($reserva->hora_inicio)->subDay();
 
             if (now() > $limiteCancelacion) {
                 return back()->with('error', 'Lo sentimos, solo puedes cancelar con 24 horas de anticipación.');
             }
         }
 
-        // 4. EJECUTAR CANCELACIÓN
+        // 3. EJECUTAR CANCELACIÓN
         $reserva->reservacion_estatus = 'Cancelada';
         $reserva->save();
 

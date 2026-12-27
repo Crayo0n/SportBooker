@@ -69,7 +69,10 @@ class DashboardController extends Controller
             return view('dashboards.admin-cancha', compact('miComplejo', 'reservas', 'totalReservas', 'ingresosPendientes'));
         }
 
-        
+        // --- CASO 3: SUPER ADMIN ---
+        if ($rolNombre === 'SuperAdmin') {
+            return redirect()->route('superadmin.admins.index');
+        }
 
         return response()->json([
             'error' => 'Rol no reconocido en el sistema.',

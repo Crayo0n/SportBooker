@@ -22,8 +22,8 @@ class Admin_bloqueos extends Model
 
 
     protected $casts = [
-        'fecha_inicio' => 'datetime',
-        'fecha_fin' => 'datetime',
+        'hora_inicio' => 'datetime',
+        'hora_fin' => 'datetime',
     ];
 
 

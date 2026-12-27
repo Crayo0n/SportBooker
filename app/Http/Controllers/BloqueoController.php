@@ -49,6 +49,11 @@ class BloqueoController extends Controller
             'motivo'       => 'required|string|max:255'
         ]);
 
+        $cancha = Canchas::findOrFail($request->cancha_id);
+        if (! $complejo || $cancha->id_complejo !== $complejo->id) {
+            abort(403, 'No tienes permiso para bloquear esta cancha.');
+        }
+
         // Unir fecha y hora con Carbon
         $inicio = Carbon::parse($request->fecha_inicio . ' ' . $request->hora_inicio);
         $fin    = Carbon::parse($request->fecha_inicio . ' ' . $request->hora_fin);

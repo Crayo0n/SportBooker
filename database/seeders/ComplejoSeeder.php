@@ -14,11 +14,12 @@ class ComplejoSeeder extends Seeder
      */
     public function run(): void
     {
+        $adminId = DB::table('users')->where('email', 'admin@complejo.com')->value('id') ?? 1;
+
         DB::table('complejos_tabla')->insert([
             [
-                // 2. Asegúrate que el usuario ID 1 exista y sea Admin.
-                'admin_user_id' => 1, 
-                
+                'admin_user_id' => $adminId,
+
                 'nombre' => 'Complejo Deportivo Central',
                 'direccion' => 'Querétaro, Querétaro',
                 'numero_contacto' => '4420000000',

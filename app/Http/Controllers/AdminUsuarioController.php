@@ -15,13 +15,15 @@ class AdminUsuarioController extends Controller
      */
     public function index()
     {
-        // 1. Buscamos el Rol de Admin de Cancha 
+        // 1. Buscamos el Rol de Admin de Cancha
         $rolAdmin = Roles::where('nombre', 'AdminCancha')->first();
 
         // 2. Traemos todos los usuarios con ese rol
-        $admins = User::where('role_id', $rolAdmin->id)
-                      ->orderBy('created_at', 'desc')
-                      ->get();
+        $admins = $rolAdmin
+            ? User::where('role_id', $rolAdmin->id)
+                ->orderBy('created_at', 'desc')
+                ->get()
+            : collect();
 
         // 3. Métricas para las tarjetas
         $totalAdmins = $admins->count();
@@ -39,7 +41,7 @@ class AdminUsuarioController extends Controller
     {
         // Traemos todos los complejos para que el SuperAdmin elija cuál asignar
         $complejos = Complejos::all();
-        
+
         return view('superadmin.crear-admin-cancha', compact('complejos'));
     }
 
@@ -55,7 +57,7 @@ class AdminUsuarioController extends Controller
             'email'       => 'required|email|unique:users,email',
             'telefono'    => 'required',
             'password'    => 'required|min:8',
-            'id_complejo' => 'required|exists:complejos_tabla,id', 
+            'id_complejo' => 'required|exists:complejos_tabla,id',
         ]);
 
         // 2. Buscar el Rol de AdminCancha
@@ -63,26 +65,22 @@ class AdminUsuarioController extends Controller
 
         // 3. Crear el Usuario
         $nuevoAdmin = User::create([
-            'role_id'  => $rolAdmin->id ?? 2,
-            'nombre'   => $request->nombre,
-            'apellido' => $request->apellido,
-            'email'    => $request->email,
+            'role_id'      => $rolAdmin->id ?? 2,
+            'nombre'       => $request->nombre,
+            'apellido'     => $request->apellido,
+            'email'        => $request->email,
             'phone_number' => $request->telefono,
-            'password' => Hash::make($request->password),
-            'status'   => 'Aprobado' 
+            'password'     => Hash::make($request->password),
+            'status'       => 'Aprobado',
         ]);
 
         // 4. Asignar el Complejo al nuevo Admin
-        // Buscamos el complejo seleccionado y le ponemos el ID del nuevo usuario
         $complejo = Complejos::find($request->id_complejo);
-        
-       
         $complejo->admin_user_id = $nuevoAdmin->id;
         $complejo->save();
 
         return redirect('/superadmin/admins')
             ->with('success', 'Administrador creado y asignado al complejo correctamente.');
-
     }
 
 
@@ -92,7 +90,7 @@ class AdminUsuarioController extends Controller
     public function edit($id)
     {
         $admin = User::findOrFail($id);
-        $complejos = Complejos::all(); 
+        $complejos = Complejos::all();
 
         return view('superadmin.editar-admin-cancha', compact('admin', 'complejos'));
     }
@@ -111,18 +109,17 @@ class AdminUsuarioController extends Controller
             'email'       => 'required|email|unique:users,email,' . $admin->id,
             'telefono'    => 'required',
             'id_complejo' => 'required|exists:complejos_tabla,id',
-            'status'      => 'required|string', 
-            'password'    => 'nullable|min:8',  
+            'status'      => 'required|string',
+            'password'    => 'nullable|min:8',
         ]);
 
         // 2. Preparar datos a actualizar
         $data = [
-            'nombre'      => $request->nombre,
-            'apellido'    => $request->apellido,
-            'email'       => $request->email,
-            'telefono'    => $request->telefono,
-            'id_complejo' => $request->id_complejo,
-            'status'      => $request->status,
+            'nombre'       => $request->nombre,
+            'apellido'     => $request->apellido,
+            'email'        => $request->email,
+            'phone_number' => $request->telefono,
+            'status'       => $request->status,
         ];
 
         // 3. Solo actualizamos password si escribieron algo
@@ -130,8 +127,11 @@ class AdminUsuarioController extends Controller
             $data['password'] = Hash::make($request->password);
         }
 
-        // 4. Ejecutar actualización
+        // 4. Ejecutar actualización del admin y su complejo asignado
         $admin->update($data);
+
+        Complejos::where('admin_user_id', $admin->id)->update(['admin_user_id' => null]);
+        Complejos::where('id', $request->id_complejo)->update(['admin_user_id' => $admin->id]);
 
         return redirect()->route('superadmin.admins.index')
             ->with('success', 'Datos del administrador actualizados correctamente.');

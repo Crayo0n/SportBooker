@@ -25,11 +25,14 @@ class CanchaController extends Controller
     public function index()
     {
         $complejo = $this->getAdminComplex();
-        if (!$complejo) {
-            return view('dashboard.admin-empty');
+        if (! $complejo) {
+            return view('admin-Cancha.index', [
+                'canchas' => collect(),
+                'complejo' => (object) ['nombre' => 'Sin complejo asignado'],
+            ]);
         }
 
-        $canchas = $complejo->canchas; 
+        $canchas = $complejo->canchas;
 
         return view('admin-Cancha.index', compact('canchas', 'complejo'));
     }
@@ -46,6 +49,9 @@ class CanchaController extends Controller
     public function store(Request $request)
     {
         $complejo = $this->getAdminComplex();
+        if (! $complejo) {
+            abort(403, 'No tienes un complejo deportivo asignado.');
+        }
 
         $request->validate([
             'nombre' => 'required|string|max:255',
@@ -75,7 +81,7 @@ class CanchaController extends Controller
         $cancha = Canchas::findOrFail($id);
 
         // Seguridad: Verificar propiedad
-        if ($cancha->id_complejo !== $complejo->id) {
+        if (! $complejo || $cancha->id_complejo !== $complejo->id) {
             abort(403, 'No tienes permiso para editar esta cancha.');
         }
 
@@ -91,7 +97,9 @@ class CanchaController extends Controller
         $cancha = Canchas::findOrFail($id);
         $complejo = $this->getAdminComplex();
 
-        if ($cancha->id_complejo !== $complejo->id) { abort(403); }
+        if (! $complejo || $cancha->id_complejo !== $complejo->id) {
+            abort(403);
+        }
 
         $request->validate([
             'nombre' => 'required|string|max:255',
@@ -110,17 +118,19 @@ class CanchaController extends Controller
      */
     public function destroy($id)
     {
-        $cancha = Cancha::findOrFail($id);
+        $cancha = Canchas::findOrFail($id);
         $complejo = $this->getAdminComplex();
 
-        if ($cancha->id_complejo !== $complejo->id) { abort(403); }
+        if (! $complejo || $cancha->id_complejo !== $complejo->id) {
+            abort(403);
+        }
 
         // Regla: No borrar si hay reservas futuras
         $tieneReservas = Reservacion::where('cancha_id', $id)
                             ->where('hora_inicio', '>', now())
                             ->where('reservacion_estatus', '!=', 'Cancelada')
                             ->exists();
-        
+
         if ($tieneReservas) {
             return back()->with('error', 'No puedes eliminar esta cancha porque tiene reservas futuras activas.');
         }

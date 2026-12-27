@@ -59,6 +59,14 @@ class User extends Authenticatable
 
 
     /**
+     * Accesor de compatibilidad para vistas que leen `$user->name`.
+     */
+    public function getNameAttribute(): string
+    {
+        return trim("{$this->nombre} {$this->apellido}");
+    }
+
+    /**
      * Relación: Un Usuario pertenece a UN Rol.
      */
     public function role(): BelongsTo
